@@ -32,14 +32,14 @@ public sealed class RetailController(AppDbContext db) : ControllerBase
     [HttpPost("products")]
     public async Task<IActionResult> Create(ProductRequest request, CancellationToken ct)
     {
-        var item = Map(request); db.RetailProducts.Add(item); await db.SaveChangesAsync(ct); return Ok(Response(item));
+        var item = Map(request); db.RetailProducts.Add(item); await db.SaveChangesAsync(ct); return Ok(ToResponse(item));
     }
 
     [HttpPut("products/{id:long}")]
     public async Task<IActionResult> Update(long id, ProductRequest request, CancellationToken ct)
     {
         var item = await db.RetailProducts.FirstOrDefaultAsync(x => x.Id == id, ct); if (item is null) return NotFound();
-        Apply(item, request); await db.SaveChangesAsync(ct); return Ok(Response(item));
+        Apply(item, request); await db.SaveChangesAsync(ct); return Ok(ToResponse(item));
     }
 
     [HttpPost("products/{id:long}/acquire")]
@@ -51,7 +51,7 @@ public sealed class RetailController(AppDbContext db) : ControllerBase
         item.UnitCost = totalUnits == 0 ? request.UnitCost : decimal.Round((item.StockQuantity * item.UnitCost + request.Quantity * request.UnitCost) / totalUnits, 4, MidpointRounding.AwayFromZero);
         item.StockQuantity = totalUnits;
         db.RetailAcquisitions.Add(new RetailAcquisition { ProductId = item.Id, Quantity = request.Quantity, UnitCost = request.UnitCost, Supplier = request.Supplier?.Trim() ?? string.Empty });
-        await db.SaveChangesAsync(ct); return Ok(Response(item));
+        await db.SaveChangesAsync(ct); return Ok(ToResponse(item));
     }
 
     [HttpPost("products/{id:long}/sell")]
@@ -99,5 +99,5 @@ public sealed class RetailController(AppDbContext db) : ControllerBase
         if (request.ProfitPercent < 0 || request.UnitWeightGrams < 0) throw new ArgumentException("Peso y porcentaje no pueden ser negativos.");
         item.Category = request.Category; item.Brand = request.Brand.Trim(); item.Name = request.Name.Trim(); item.Sku = request.Sku?.Trim() ?? string.Empty; item.MaterialType = request.MaterialType?.Trim() ?? string.Empty; item.ColorName = request.ColorName?.Trim() ?? string.Empty; item.ColorHex = string.IsNullOrWhiteSpace(request.ColorHex) ? "#808080" : request.ColorHex.Trim(); item.Specifications = request.Specifications?.Trim() ?? string.Empty; item.UnitWeightGrams = request.UnitWeightGrams; item.ProfitPercent = request.ProfitPercent; item.Active = request.Active;
     }
-    private static object Response(RetailProduct x) => new { x.Id, x.Category, x.Brand, x.Name, x.Sku, x.MaterialType, x.ColorName, x.ColorHex, x.Specifications, x.UnitWeightGrams, x.UnitCost, x.ProfitPercent, SuggestedPrice = decimal.Round(x.UnitCost * (1m + x.ProfitPercent / 100m), 2), x.StockQuantity, x.Active, x.CreatedAtUtc };
+    private static object ToResponse(RetailProduct x) => new { x.Id, x.Category, x.Brand, x.Name, x.Sku, x.MaterialType, x.ColorName, x.ColorHex, x.Specifications, x.UnitWeightGrams, x.UnitCost, x.ProfitPercent, SuggestedPrice = decimal.Round(x.UnitCost * (1m + x.ProfitPercent / 100m), 2), x.StockQuantity, x.Active, x.CreatedAtUtc };
 }

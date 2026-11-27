@@ -1,13 +1,10 @@
 ﻿import { ChangeEvent, FormEvent, useEffect, useState } from 'react'
-import { Copy, DatabaseBackup, Download, ImagePlus, KeyRound, Save, ShieldCheck, Upload } from 'lucide-react'
+import { Copy, DatabaseBackup, Download, KeyRound, Save, ShieldCheck, Upload } from 'lucide-react'
 import { api } from '../api'
 import type { BusinessSettings, ProductCatalog, Profile, TwoFactorSetup } from '../types'
 import { ErrorMessage, Loading, PageHeader, SuccessMessage } from '../ui'
 import { confirmDialog } from '../confirm'
 
-const minProfitMargin = 25
-const marginToMultiplier = (margin: number) => Number((1 + Math.max(minProfitMargin, Number.isFinite(margin) ? margin : minProfitMargin) / 100).toFixed(4))
-const multiplierToMargin = (multiplier: number) => Number(Math.max(minProfitMargin, ((Number.isFinite(multiplier) ? multiplier : 1.25) - 1) * 100).toFixed(2))
 
 export function SettingsPage({ profile, isAdmin, onProfileChange }: { profile: Profile; isAdmin: boolean; onProfileChange: (profile: Profile) => void }) {
   const canEditSettings = isAdmin

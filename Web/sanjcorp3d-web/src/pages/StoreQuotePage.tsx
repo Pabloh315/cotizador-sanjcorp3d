@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Calculator, CheckCircle2, ClipboardList, Download, RotateCcw, Save, ShoppingBag, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import type { BusinessSettings, Printer, PrintOrder, ProductCatalog, QuoteSummary, StoreQuoteCalculation, StoreQuoteLine, StoreQuoteRequest } from '../types'
-import { Empty, ErrorMessage, Loading, PageHeader, SuccessMessage, money, number } from '../ui'
+import { Empty, ErrorMessage, Loading, PageHeader, SuccessMessage, money } from '../ui'
 import { confirmDialog } from '../confirm'
 
 type QuoteInfo = { customer: string; phone: string; description: string; address: string; latitude?: number; longitude?: number; packagingCost?: number; transportCost?: number; routeKm?: number; routeMinutes?: number }

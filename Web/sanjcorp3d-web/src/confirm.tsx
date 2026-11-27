@@ -1,4 +1,5 @@
 ﻿import { createRoot } from 'react-dom/client'
+/* eslint-disable react-refresh/only-export-components */
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react'
 
 type ConfirmOptions = {

@@ -6,6 +6,7 @@ using SanjCorp3D.Api.Contracts;
 using SanjCorp3D.Api.Data;
 using SanjCorp3D.Api.Identity;
 using SanjCorp3D.Api.Models;
+using SanjCorp3D.Api.Services;
 
 namespace SanjCorp3D.Api.Controllers;
 
@@ -108,24 +109,9 @@ public sealed class ConsumablesController(AppDbContext db, UserManager<Applicati
             db.ConsumableStockLots.Add(lots[0]);
         }
         var incomingPrice = request.PricePerKilogram > 0 ? request.PricePerKilogram : item.PricePerUnit;
-        if (item.StockGrams > 0 && incomingPrice > item.PricePerUnit)
-        {
-            var blendGrams = Math.Min(500m, item.StockGrams);
-            var left = blendGrams;
-            for (var index = lots.Count - 1; index >= 0 && left > 0; index--)
-            {
-                var take = Math.Min(left, lots[index].RemainingGrams);
-                lots[index].RemainingGrams -= take;
-                left -= take;
-            }
-            db.ConsumableStockLots.Add(new ConsumableStockLot { TenantId = item.TenantId, ConsumableId = item.Id, OriginalGrams = blendGrams + incomingGrams, RemainingGrams = blendGrams + incomingGrams, PricePerKilogram = decimal.Round((item.PricePerUnit + incomingPrice) / 2m, 4, MidpointRounding.AwayFromZero) });
-            item.PricePerUnit = decimal.Round((item.PricePerUnit + incomingPrice) / 2m, 4, MidpointRounding.AwayFromZero);
-        }
-        else
-        {
-            db.ConsumableStockLots.Add(new ConsumableStockLot { TenantId = item.TenantId, ConsumableId = item.Id, OriginalGrams = incomingGrams, RemainingGrams = incomingGrams, PricePerKilogram = incomingPrice });
-            item.PricePerUnit = incomingPrice;
-        }
+        var averagePrice = InventoryCalculator.WeightedAverageCost(item.StockGrams, item.PricePerUnit, incomingGrams, incomingPrice);
+        db.ConsumableStockLots.Add(new ConsumableStockLot { TenantId = item.TenantId, ConsumableId = item.Id, OriginalGrams = incomingGrams, RemainingGrams = incomingGrams, PricePerKilogram = incomingPrice });
+        item.PricePerUnit = averagePrice;
         item.StockGrams = decimal.Round(item.StockGrams + incomingGrams, 4, MidpointRounding.AwayFromZero);
         SyncLegacyQuantity(item);
         await db.SaveChangesAsync(ct);

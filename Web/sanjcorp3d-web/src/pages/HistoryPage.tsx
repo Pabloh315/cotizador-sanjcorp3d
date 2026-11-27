@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, Download, Eye, Pencil, Printer, Search, ShoppingBag, Trash2, X } from 'lucide-react'
+import { Copy, Download, Eye, Printer, Search, ShoppingBag, Trash2, X } from 'lucide-react'
 import { api } from '../api'
 import type { BusinessSettings, QuoteDetail, QuoteSummary } from '../types'
 import { Empty, ErrorMessage, Loading, PageHeader, Status, SuccessMessage, formatDate, money, number } from '../ui'
@@ -11,15 +11,13 @@ export function HistoryPage({ initialId, canSale, isAdmin, logoUrl, businessName
   const [settings, setSettings] = useState<BusinessSettings>()
   const [search, setSearch] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('')
   const [error, setError] = useState(''); const [success, setSuccess] = useState(''); const [loading, setLoading] = useState(true); const [detailLoading, setDetailLoading] = useState(false)
-  const [editedPrice, setEditedPrice] = useState<number>()
 
   const load = useCallback(() => { setLoading(true); setError(''); api.quotes({ search, from, to }).then(setItems).catch(reason => setError((reason as Error).message)).finally(() => setLoading(false)) }, [search, from, to])
   useEffect(() => { api.settings().then(setSettings).catch(() => undefined) }, [])
   useEffect(() => { load() }, [load])
   useEffect(() => { if (initialId) open(initialId) }, [initialId])
 
-  async function open(id: number) { setDetailLoading(true); setError(''); try { const value = await api.quote(id); setDetail(value); setEditedPrice(value.recommendedPrice) } catch (reason) { setError((reason as Error).message) } finally { setDetailLoading(false) } }
-  async function updatePrice() { if (!detail || !editedPrice || editedPrice <= 0) return; try { await api.updateQuotePrice(detail.id, editedPrice); setSuccess('Precio final actualizado.'); await open(detail.id); load() } catch (reason) { setError((reason as Error).message) } }
+  async function open(id: number) { setDetailLoading(true); setError(''); try { setDetail(await api.quote(id)) } catch (reason) { setError((reason as Error).message) } finally { setDetailLoading(false) } }
   async function copyQuote(id: number) { try { const copy = await api.copyQuote(id); setSuccess(`Se creó la copia ${copy.orderCode} como nueva cotización.`); load(); await open(copy.id) } catch (reason) { setError((reason as Error).message) } }
   async function sale() { if (!detail) return; if (!await confirmDialog({ title: 'Confirmar venta', message: 'Se registrará la venta y se descontará el filamento del inventario.', highlight: `${detail.orderCode} · ${money(detail.recommendedPrice, settings?.currencySymbol)}`, confirmLabel: 'Sí, confirmar', variant: 'success' })) return; try { await api.confirmSale(detail.id); setSuccess('Venta confirmada y filamento descontado del inventario.'); window.dispatchEvent(new Event('inventory-changed')); await open(detail.id); load() } catch (reason) { setError((reason as Error).message) } }
   async function remove() { if (!detail) return; if (!await confirmDialog({ title: 'Eliminar cotización', message: detail.sale ? 'También se eliminará su venta y se devolverá el stock asociado.' : 'Esta acción eliminará definitivamente la cotización.', highlight: detail.orderCode, confirmLabel: 'Sí, eliminar', variant: 'danger' })) return; try { await api.deleteQuote(detail.id); setDetail(undefined); setSuccess('Cotización eliminada y stock restaurado cuando correspondía.'); window.dispatchEvent(new Event('inventory-changed')); load() } catch (reason) { setError((reason as Error).message) } }

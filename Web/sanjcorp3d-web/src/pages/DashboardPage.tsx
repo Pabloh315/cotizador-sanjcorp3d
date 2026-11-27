@@ -1,8 +1,8 @@
 ﻿import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CircleDollarSign, FilePlus2, FileText, PackageSearch, Printer, ShoppingBag, ShoppingCart, X } from 'lucide-react'
+import { ArrowRight, CircleDollarSign, FilePlus2, FileText, PackageSearch, ShoppingBag, ShoppingCart, X } from 'lucide-react'
 import { api } from '../api'
 import type { BusinessSettings, Dashboard, PrintOrder, Printer as PrinterItem, QuoteSummary } from '../types'
-import { Empty, ErrorMessage, Loading, Metric, PageHeader, Status, formatDate, money, number } from '../ui'
+import { Empty, ErrorMessage, Loading, Metric, PageHeader, Status, formatDate, money } from '../ui'
 
 export function DashboardPage({ goTo }: { goTo: (page: string) => void }) {
   const [data, setData] = useState<Dashboard>()

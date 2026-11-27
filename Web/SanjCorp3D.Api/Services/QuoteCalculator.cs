@@ -22,8 +22,14 @@ public static class QuoteCalculator
         if (request.AdditionalManualCost < 0) throw new ArgumentException("El costo adicional no puede ser negativo.");
         if (consumables.Count == 0 || consumables.Sum(x => x.Grams) <= 0) throw new ArgumentException("Agrega al menos un consumible con peso mayor que cero.");
         if (consumables.Any(x => x.Grams <= 0)) throw new ArgumentException("Los pesos deben ser mayores que cero.");
+        if (printer.PowerWatts < 0) throw new ArgumentException("La potencia de la impresora no puede ser negativa.");
+        if (consumables.Any(x => x.Item.PricePerUnit < 0)) throw new ArgumentException("El costo de los consumibles no puede ser negativo.");
+        if (consumables.Any(x => x.Item.Category.Equals("Resina", StringComparison.OrdinalIgnoreCase) && x.Item.Density <= 0))
+            throw new ArgumentException("La densidad de la resina debe ser mayor que cero.");
         if (materials.Any(x => x.Quantity <= 0)) throw new ArgumentException("Las cantidades de materiales deben ser mayores que cero.");
+        if (materials.Any(x => x.Item.UnitPrice < 0)) throw new ArgumentException("El costo de los materiales no puede ser negativo.");
 
+        decimal Round(decimal value) => decimal.Round(value, settings.DecimalPlaces, MidpointRounding.AwayFromZero);
         decimal pieces = request.Quantity;
         decimal weight = consumables.Sum(x => x.Grams) * pieces;
         decimal material = consumables.Sum(x => x.UnitCost) * pieces;
@@ -45,9 +51,10 @@ public static class QuoteCalculator
         decimal transport = Math.Max(0, request.TransportCost ?? settings.TransportCost);
         decimal additional = directMaterials + packaging + transport;
 
-        decimal subtotal = material + electricity + directMaterials + maintenance + packaging + transport;
+        // Profit must be based on the same rounded subtotal shown to the user.
+        // Otherwise, multiplying the visible total can differ by one centavo.
+        decimal subtotal = Round(material + electricity + directMaterials + maintenance + packaging + transport);
         decimal tax = 0m;
-        decimal Round(decimal value) => decimal.Round(value, settings.DecimalPlaces, MidpointRounding.AwayFromZero);
         var profitOptions = new[] { 50, 100, 150, 200, 250, 300 }
             .Select(percentage =>
             {
@@ -58,6 +65,6 @@ public static class QuoteCalculator
             .ToList();
         decimal recommended = Round(subtotal * request.ProfitMultiplier);
         decimal profit = Round(recommended - subtotal);
-        return new(Round(weight), Round(material), Round(energyKwh), Round(electricity), Round(maintenance), Round(preparation), Round(labor), Round(waste), Round(overhead), Round(packaging), Round(transport), Round(additional), Round(subtotal), profit, Round(tax), recommended, profitOptions);
+        return new(Round(weight), Round(material), Round(energyKwh), Round(electricity), Round(maintenance), Round(preparation), Round(labor), Round(waste), Round(overhead), Round(packaging), Round(transport), Round(additional), subtotal, profit, Round(tax), recommended, profitOptions);
     }
 }

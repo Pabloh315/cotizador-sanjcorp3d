@@ -64,9 +64,9 @@ public sealed class QuoteCalculatorTests
         Assert.Equal(139.50m, result.MaterialCost);
         Assert.Equal(9.33m, result.EnergyConsumptionKwh);
         Assert.Equal(10.27m, result.ElectricityCost);
-        Assert.Equal(150.77m, result.Subtotal);
-        Assert.Equal(75.39m, result.ProfitAmount);
-        Assert.Equal(226.16m, result.RecommendedPrice);
+        Assert.Equal(149.77m, result.Subtotal);
+        Assert.Equal(74.89m, result.ProfitAmount);
+        Assert.Equal(224.66m, result.RecommendedPrice);
     }
 
     [Fact]
@@ -74,6 +74,84 @@ public sealed class QuoteCalculatorTests
     {
         var request = new QuoteRequest("Cliente", "Proyecto", 1, 1m, 1, 0m, 1.3m, "", [], []);
         Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(request, Printer(300m), [], [], BusinessSettingsService.Defaults));
+    }
+
+    [Fact]
+    public void Calculates_multiple_consumables_and_fixed_quote_costs_without_multiplying_them_twice()
+    {
+        var request = new QuoteRequest("Cliente", "Lote", 1, 1.25m, 4, 7.50m, 2m, "",
+            [new ConsumableUsageRequest(1, 50m), new ConsumableUsageRequest(2, 25m)],
+            [new MaterialUsageRequest(1, 3m)],
+            PackagingCost: 2.25m, TransportCost: 12m);
+        var material = new ExtraMaterial { Id = 1, Name = "Tornillo", Category = "Herraje", Unit = "unidad", UnitPrice = 1.50m };
+        var settings = new BusinessSettingsDto("SANJ", "Bolivianos", "Bs", 1.10m, 1m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 1.3m, 0m, .01m, 2, "", "", "");
+
+        var result = QuoteCalculator.Calculate(request, Printer(400m),
+            [
+                new QuoteCalculator.ConsumableLine(Consumable("Filamento", 100m, 1.24m), 50m),
+                new QuoteCalculator.ConsumableLine(Consumable("Filamento", 200m, 1.24m), 25m)
+            ],
+            [new QuoteCalculator.MaterialLine(material, 3m)], settings);
+
+        Assert.Equal(300m, result.TotalWeight);
+        Assert.Equal(40m, result.MaterialCost);
+        Assert.Equal(2.20m, result.ElectricityCost);
+        Assert.Equal(4m, result.MaintenanceCost);
+        Assert.Equal(9m, result.PackagingCost);
+        Assert.Equal(12m, result.TransportCost);
+        Assert.Equal(33m, result.AdditionalCost);
+        Assert.Equal(79.20m, result.Subtotal);
+        Assert.Equal(158.40m, result.RecommendedPrice);
+    }
+
+    [Fact]
+    public void Rounds_half_away_from_zero_using_configured_precision()
+    {
+        var request = new QuoteRequest("Cliente", "Pieza", 1, 1m, 1, 0m, 1.5m, "",
+            [new ConsumableUsageRequest(1, 5m)], []);
+        var settings = BusinessSettingsService.Defaults with
+        {
+            ElectricityPerKwh = 0m,
+            MaintenancePerPrint = 0m,
+            PackagingCost = 0m,
+            TransportCost = 0m,
+            DecimalPlaces = 2
+        };
+
+        var result = QuoteCalculator.Calculate(request, Printer(0m),
+            [new QuoteCalculator.ConsumableLine(Consumable("Filamento", 1m, 1.24m), 5m)], [], settings);
+
+        Assert.Equal(0.01m, result.MaterialCost);
+        Assert.Equal(0.01m, result.Subtotal);
+        Assert.Equal(0.02m, result.RecommendedPrice);
+        Assert.Equal(0.01m, result.ProfitAmount);
+    }
+
+    [Fact]
+    public void Rejects_resin_with_zero_density_instead_of_dividing_by_zero()
+    {
+        var request = new QuoteRequest("Cliente", "Figura", 1, 1m, 1, 0m, 1.5m, "",
+            [new ConsumableUsageRequest(1, 100m)], []);
+
+        var error = Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(request, Printer(100m),
+            [new QuoteCalculator.ConsumableLine(Consumable("Resina", 250m, 0m), 100m)], [], BusinessSettingsService.Defaults));
+
+        Assert.Contains("densidad", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Rejects_negative_printer_power_and_catalog_costs()
+    {
+        var request = new QuoteRequest("Cliente", "Pieza", 1, 1m, 1, 0m, 1.5m, "",
+            [new ConsumableUsageRequest(1, 100m)], []);
+        var consumable = Consumable("Filamento", 100m, 1.24m);
+
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(request, Printer(-1m),
+            [new QuoteCalculator.ConsumableLine(consumable, 100m)], [], BusinessSettingsService.Defaults));
+
+        consumable.PricePerUnit = -1m;
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(request, Printer(100m),
+            [new QuoteCalculator.ConsumableLine(consumable, 100m)], [], BusinessSettingsService.Defaults));
     }
 
     private static Printer Printer(decimal powerWatts) => new()

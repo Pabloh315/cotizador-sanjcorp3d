@@ -27,14 +27,34 @@ public sealed class RetailInventoryAndSales : Migration
             Id = table.Column<long>(type: "bigint", nullable: false).Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn), TenantId = table.Column<Guid>(type: "uuid", nullable: false),
             ProductId = table.Column<long>(type: "bigint", nullable: false), Quantity = table.Column<int>(type: "integer", nullable: false), UnitCost = table.Column<decimal>(type: "numeric(18,4)", nullable: false),
             Supplier = table.Column<string>(type: "text", nullable: false), AcquiredAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
-        }, constraints: table => { table.PrimaryKey("PK_RetailAcquisitions", x => x.Id); table.ForeignKey("FK_RetailAcquisitions_RetailProducts_TenantId_ProductId", x => new { x.TenantId, x.ProductId }, "sanjcorp", "RetailProducts", new[] { "TenantId", "Id" }, onDelete: ReferentialAction.Cascade); });
+        }, constraints: table =>
+        {
+            table.PrimaryKey("PK_RetailAcquisitions", x => x.Id);
+            table.ForeignKey(
+                name: "FK_RetailAcquisitions_RetailProducts_TenantId_ProductId",
+                columns: x => new { x.TenantId, x.ProductId },
+                principalSchema: "sanjcorp",
+                principalTable: "RetailProducts",
+                principalColumns: new[] { "TenantId", "Id" },
+                onDelete: ReferentialAction.Cascade);
+        });
         migrationBuilder.CreateTable(name: "RetailSales", schema: "sanjcorp", columns: table => new
         {
             Id = table.Column<long>(type: "bigint", nullable: false).Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn), TenantId = table.Column<Guid>(type: "uuid", nullable: false), ProductId = table.Column<long>(type: "bigint", nullable: false),
             Category = table.Column<string>(type: "text", nullable: false), ProductName = table.Column<string>(type: "text", nullable: false), Customer = table.Column<string>(type: "text", nullable: false), Quantity = table.Column<int>(type: "integer", nullable: false),
             UnitCost = table.Column<decimal>(type: "numeric(18,4)", nullable: false), ProfitPercent = table.Column<decimal>(type: "numeric(18,4)", nullable: false), UnitPrice = table.Column<decimal>(type: "numeric(18,4)", nullable: false),
             TotalCost = table.Column<decimal>(type: "numeric(18,4)", nullable: false), TotalPrice = table.Column<decimal>(type: "numeric(18,4)", nullable: false), Profit = table.Column<decimal>(type: "numeric(18,4)", nullable: false), SoldAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
-        }, constraints: table => { table.PrimaryKey("PK_RetailSales", x => x.Id); table.ForeignKey("FK_RetailSales_RetailProducts_TenantId_ProductId", x => new { x.TenantId, x.ProductId }, "sanjcorp", "RetailProducts", new[] { "TenantId", "Id" }, onDelete: ReferentialAction.Restrict); });
+        }, constraints: table =>
+        {
+            table.PrimaryKey("PK_RetailSales", x => x.Id);
+            table.ForeignKey(
+                name: "FK_RetailSales_RetailProducts_TenantId_ProductId",
+                columns: x => new { x.TenantId, x.ProductId },
+                principalSchema: "sanjcorp",
+                principalTable: "RetailProducts",
+                principalColumns: new[] { "TenantId", "Id" },
+                onDelete: ReferentialAction.Restrict);
+        });
         migrationBuilder.CreateIndex("IX_RetailProducts_TenantId_Category_Brand_Name_MaterialType_ColorName", "RetailProducts", new[] { "TenantId", "Category", "Brand", "Name", "MaterialType", "ColorName" }, schema: "sanjcorp");
         migrationBuilder.CreateIndex("IX_RetailAcquisitions_TenantId_AcquiredAtUtc", "RetailAcquisitions", new[] { "TenantId", "AcquiredAtUtc" }, schema: "sanjcorp");
         migrationBuilder.CreateIndex("IX_RetailAcquisitions_TenantId_ProductId", "RetailAcquisitions", new[] { "TenantId", "ProductId" }, schema: "sanjcorp");
