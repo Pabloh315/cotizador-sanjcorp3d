@@ -18,7 +18,7 @@ public sealed class ReportsController(AppDbContext db):ControllerBase
         var sales=await db.Sales.AsNoTracking().Where(x=>x.SoldAtUtc>=start&&x.SoldAtUtc<end&&(!userId.HasValue||x.CreatedByUserId==userId)).Include(x=>x.Quote).OrderByDescending(x=>x.SoldAtUtc).Select(x=>new{x.Id,x.QuoteId,x.Quote.OrderCode,x.SoldAtUtc,x.Quote.Customer,x.Quote.ProjectName,x.Quote.ProductName,Quantity=x.Quote.Quantity,CostTotal=x.Quote.Subtotal,x.SaleAmount,Profit=x.SaleAmount-x.Quote.Subtotal}).ToListAsync(ct);
         var soldQuoteIds = sales.Select(x => x.QuoteId).ToArray();
         var soldQuotes = quotes.Where(x => soldQuoteIds.Contains(x.Id)).ToList();
-        var distribution=await db.QuoteConsumables.AsNoTracking().Where(x=>soldQuoteIds.Contains(x.QuoteId)).GroupBy(x=>x.Name).Select(x=>new{Name=x.Key,Grams=x.Sum(v=>v.Grams*v.Quote.Quantity)}).OrderByDescending(x=>x.Grams).ToListAsync(ct);
+        var distribution=await db.QuoteConsumables.AsNoTracking().Where(x=>soldQuoteIds.Contains(x.QuoteId)).GroupBy(x=>x.Name).Select(x=>new{Name=x.Key,Grams=x.Sum(v=>v.Quote.UsesTrays?v.FullTrayGrams*v.Quote.FullTrayCount+(v.Quote.PartialTrayPieces>0?v.PartialTrayGrams:0m):v.Grams*v.Quote.Quantity)}).OrderByDescending(x=>x.Grams).ToListAsync(ct);
         var products = sales.GroupBy(x => string.IsNullOrWhiteSpace(x.ProductName) ? x.ProjectName : x.ProductName).Select(x => new { Name = x.Key, Quantity = x.Sum(v => v.Quantity), Revenue = x.Sum(v => v.SaleAmount) }).OrderByDescending(x => x.Quantity).ToList();
         var lossRows = await db.InventoryLosses.AsNoTracking().Include(x => x.Consumable).Where(x => x.CreatedAtUtc >= start && x.CreatedAtUtc < end).OrderByDescending(x => x.CreatedAtUtc).ToListAsync(ct);
         var lossDetails = lossRows.Select(x => new

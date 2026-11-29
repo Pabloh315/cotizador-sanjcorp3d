@@ -40,11 +40,11 @@ public sealed class BackupController(AppDbContext db) : ControllerBase
                 x.AdditionalManualCost, x.ProfitMultiplier, x.Notes, x.TotalWeight, x.MaterialCost, x.ElectricityCost,
                 x.MachineCost, x.MaintenanceCost, x.LaborCost, x.AdditionalCost, x.FunctionalSurcharge, x.Subtotal,
                 x.ProfitAmount, x.TaxAmount, x.RecommendedPrice,
-                x.Consumables.Select(v => new BackupQuoteConsumable(v.LegacyConsumableId, v.Name, v.Category, v.Material, v.Color, v.Grams, v.PricePerUnit, v.Density, v.LineCost)).ToList(),
+                x.Consumables.Select(v => new BackupQuoteConsumable(v.LegacyConsumableId, v.Name, v.Category, v.Material, v.Color, v.Grams, v.PricePerUnit, v.Density, v.LineCost, v.FullTrayGrams, v.PartialTrayGrams)).ToList(),
                 x.Materials.Select(v => new BackupQuoteMaterial(v.LegacyMaterialId, v.Name, v.Quantity, v.UnitPrice, v.LineCost)).ToList(),
                 x.Sale is null ? null : new BackupSale(x.Sale.SoldAtUtc, x.Sale.SaleAmount,
                     consumptionBySale.TryGetValue(x.Sale.Id, out var lines) ? lines : [])
-                , x.CustomerPhone
+                , x.CustomerPhone, x.UsesTrays, x.FullTrayCount, x.PiecesPerFullTray, x.FullTrayPrintHours, x.PartialTrayPieces, x.PartialTrayPrintHours
             )).ToList(),
             settings);
 
@@ -111,7 +111,10 @@ public sealed class BackupController(AppDbContext db) : ControllerBase
                 {
                     OrderCode = source.OrderCode, CreatedAtUtc = source.CreatedAtUtc, Customer = source.Customer, CustomerPhone = source.CustomerPhone ?? string.Empty,
                     ProjectName = source.ProjectName, PrinterName = source.PrinterName, PrintHours = source.PrintHours,
-                    Quantity = source.Quantity, AdditionalManualCost = source.AdditionalManualCost, ProfitMultiplier = source.ProfitMultiplier,
+                    Quantity = source.Quantity, UsesTrays = source.UsesTrays, FullTrayCount = source.FullTrayCount,
+                    PiecesPerFullTray = source.PiecesPerFullTray, FullTrayPrintHours = source.FullTrayPrintHours,
+                    PartialTrayPieces = source.PartialTrayPieces, PartialTrayPrintHours = source.PartialTrayPrintHours,
+                    AdditionalManualCost = source.AdditionalManualCost, ProfitMultiplier = source.ProfitMultiplier,
                     Notes = source.Notes, TotalWeight = source.TotalWeight, MaterialCost = source.MaterialCost,
                     ElectricityCost = source.ElectricityCost, MachineCost = source.MachineCost, MaintenanceCost = source.MaintenanceCost,
                     LaborCost = source.LaborCost, AdditionalCost = source.AdditionalCost, FunctionalSurcharge = source.FunctionalSurcharge,
@@ -121,7 +124,8 @@ public sealed class BackupController(AppDbContext db) : ControllerBase
                 quote.Consumables.AddRange(source.Consumables.Select(x => new QuoteConsumable
                 {
                     LegacyConsumableId = x.LegacyConsumableId, Name = x.Name, Category = x.Category, Material = x.Material,
-                    Color = x.Color, Grams = x.Grams, PricePerUnit = x.PricePerUnit, Density = x.Density, LineCost = x.LineCost
+                    Color = x.Color, Grams = x.Grams, FullTrayGrams = x.FullTrayGrams, PartialTrayGrams = x.PartialTrayGrams,
+                    PricePerUnit = x.PricePerUnit, Density = x.Density, LineCost = x.LineCost
                 }));
                 quote.Materials.AddRange(source.Materials.Select(x => new QuoteMaterial
                 {

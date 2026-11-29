@@ -40,13 +40,14 @@ export type BusinessSettings = {
   maintenancePerPrint: number; maintenancePercent: number; preparationPercent: number; laborPercent: number; wastePercent: number; overheadPercent: number; packagingCost: number; transportCost: number; defaultProfitMultiplier: number; taxPercent: number; roundTo: number; decimalPlaces: number; address: string; phone: string; email: string
 }
 
-export type ConsumableUsage = { consumableId: number; grams: number }
+export type ConsumableUsage = { consumableId: number; grams: number; partialTrayGrams?: number }
 export type MaterialUsage = { materialId: number; quantity: number }
+export type TrayPlan = { fullTrayCount: number; piecesPerFullTray: number; fullTrayPrintHours: number; partialTrayPieces: number; partialTrayPrintHours: number }
 
 export type QuoteRequest = {
   customer: string; customerPhone?: string; projectName: string; productName?: string; printerId: number; printHours: number; quantity: number
   additionalManualCost: number; profitMultiplier: number; notes: string
-  consumables: ConsumableUsage[]; materials: MaterialUsage[]; maintenancePercent?: number; preparationPercent?: number; laborPercent?: number; wastePercent?: number; overheadPercent?: number; packagingCost?: number; transportCost?: number
+  consumables: ConsumableUsage[]; materials: MaterialUsage[]; maintenancePercent?: number; preparationPercent?: number; laborPercent?: number; wastePercent?: number; overheadPercent?: number; packagingCost?: number; transportCost?: number; trayPlan?: TrayPlan
 }
 
 export type QuoteCalculation = {
@@ -64,10 +65,11 @@ export type QuoteSummary = {
 export type QuoteDetail = {
   id: number; orderCode: string; createdAtUtc: string; customer: string; customerPhone?: string; projectName: string; productName?: string; printerName: string
   printHours: number; quantity: number; additionalManualCost: number; profitMultiplier: number; notes: string
+  usesTrays: boolean; fullTrayCount: number; piecesPerFullTray: number; fullTrayPrintHours: number; partialTrayPieces: number; partialTrayPrintHours: number
   totalWeight: number; materialCost: number; electricityCost: number; machineCost: number; maintenanceCost: number
   laborCost: number; additionalCost: number; transportCost: number; functionalSurcharge: number; subtotal: number; profitAmount: number
   taxAmount: number; recommendedPrice: number
-  consumables: Array<{ id: number; legacyConsumableId: number; name: string; category: string; material: string; color: string; grams: number; pricePerUnit: number; density: number; lineCost: number }>
+  consumables: Array<{ id: number; legacyConsumableId: number; name: string; category: string; material: string; color: string; grams: number; fullTrayGrams: number; partialTrayGrams: number; pricePerUnit: number; density: number; lineCost: number }>
   materials: Array<{ id: number; legacyMaterialId: number; name: string; quantity: number; unitPrice: number; lineCost: number }>
   sale?: { id: number; soldAtUtc: string; saleAmount: number }
 }

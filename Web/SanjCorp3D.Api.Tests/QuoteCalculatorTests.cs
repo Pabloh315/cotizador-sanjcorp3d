@@ -154,6 +154,83 @@ public sealed class QuoteCalculatorTests
             [new QuoteCalculator.ConsumableLine(consumable, 100m)], [], BusinessSettingsService.Defaults));
     }
 
+    [Fact]
+    public void Calculates_nine_full_trays_and_one_partial_tray_without_multiplying_the_partial_data()
+    {
+        var trayPlan = new TrayPlanRequest(
+            FullTrayCount: 9,
+            PiecesPerFullTray: 10,
+            FullTrayPrintHours: 2m,
+            PartialTrayPieces: 5,
+            PartialTrayPrintHours: 1.2m);
+        var request = new QuoteRequest("Cliente", "95 llaveros", 1, 2m, 95, 0m, 1.5m, "",
+            [new ConsumableUsageRequest(1, 120m, 65m)], [], TrayPlan: trayPlan);
+        var settings = BusinessSettingsService.Defaults with
+        {
+            ElectricityPerKwh = 1.10m,
+            MaintenancePerPrint = 1m,
+            PackagingCost = 0m,
+            TransportCost = 0m,
+            DecimalPlaces = 2
+        };
+
+        var result = QuoteCalculator.Calculate(request, Printer(500m),
+            [new QuoteCalculator.ConsumableLine(Consumable("Filamento", 200m, 1.24m), 120m, PartialTrayGrams: 65m)], [], settings);
+
+        Assert.Equal(1145m, result.TotalWeight);
+        Assert.Equal(229m, result.MaterialCost);
+        Assert.Equal(9.60m, result.EnergyConsumptionKwh);
+        Assert.Equal(10.56m, result.ElectricityCost);
+        Assert.Equal(10m, result.MaintenanceCost);
+        Assert.Equal(249.56m, result.Subtotal);
+        Assert.Equal(374.34m, result.RecommendedPrice);
+    }
+
+    [Fact]
+    public void Multiplies_one_full_tray_by_ten_when_every_tray_is_full()
+    {
+        var request = new QuoteRequest("Cliente", "100 llaveros", 1, 2m, 100, 0m, 1.5m, "",
+            [new ConsumableUsageRequest(1, 120m)], [],
+            TrayPlan: new TrayPlanRequest(10, 10, 2m));
+        var settings = BusinessSettingsService.Defaults with
+        {
+            ElectricityPerKwh = 1.10m,
+            MaintenancePerPrint = 1m,
+            PackagingCost = 0m,
+            TransportCost = 0m,
+            DecimalPlaces = 2
+        };
+
+        var result = QuoteCalculator.Calculate(request, Printer(500m),
+            [new QuoteCalculator.ConsumableLine(Consumable("Filamento", 200m, 1.24m), 120m)], [], settings);
+
+        Assert.Equal(1200m, result.TotalWeight);
+        Assert.Equal(240m, result.MaterialCost);
+        Assert.Equal(10m, result.EnergyConsumptionKwh);
+        Assert.Equal(11m, result.ElectricityCost);
+        Assert.Equal(10m, result.MaintenanceCost);
+        Assert.Equal(261m, result.Subtotal);
+        Assert.Equal(391.50m, result.RecommendedPrice);
+    }
+
+    [Fact]
+    public void Rejects_tray_plan_when_piece_total_or_partial_grams_do_not_match()
+    {
+        var plan = new TrayPlanRequest(9, 10, 2m, 5, 1m);
+        var wrongQuantity = new QuoteRequest("Cliente", "Llaveros", 1, 2m, 100, 0m, 1.5m, "",
+            [new ConsumableUsageRequest(1, 120m, 60m)], [], TrayPlan: plan);
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(wrongQuantity, Printer(500m),
+            [new QuoteCalculator.ConsumableLine(Consumable("Filamento", 200m, 1.24m), 120m, PartialTrayGrams: 60m)], [], BusinessSettingsService.Defaults));
+
+        var missingPartialGrams = wrongQuantity with
+        {
+            Quantity = 95,
+            Consumables = [new ConsumableUsageRequest(1, 120m)]
+        };
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(missingPartialGrams, Printer(500m),
+            [new QuoteCalculator.ConsumableLine(Consumable("Filamento", 200m, 1.24m), 120m)], [], BusinessSettingsService.Defaults));
+    }
+
     private static Printer Printer(decimal powerWatts) => new()
     {
         Id = 1, Name = "Prueba", BuildX = 200, BuildY = 200, BuildZ = 200,

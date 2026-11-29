@@ -31,8 +31,14 @@ public sealed class PrintOrdersController(AppDbContext db) : ControllerBase
                 x.Id, x.QuoteId, x.Quote.OrderCode, x.Quote.Customer, x.Quote.ProjectName, x.Quote.ProductName,
                 x.PrinterId, x.Printer.Name, x.Printer.Status, x.Status,
                 x.CreatedAtUtc, x.StartedAtUtc, x.EstimatedFinishedAtUtc, x.FinishedAtUtc, x.CoolingUntilUtc, x.CompletedAtUtc,
-                x.Quote.PrintHours, x.Quote.Quantity, x.Quote.RecommendedPrice,
-                x.Quote.Consumables.Select(line => new PrintOrderConsumableDto(line.LegacyConsumableId, line.Name, line.Material, line.Color, line.Grams * x.Quote.Quantity)).ToList()))
+                x.Quote.UsesTrays
+                    ? x.Quote.FullTrayCount * x.Quote.FullTrayPrintHours + (x.Quote.PartialTrayPieces > 0 ? x.Quote.PartialTrayPrintHours : 0m)
+                    : x.Quote.PrintHours * x.Quote.Quantity,
+                x.Quote.Quantity, x.Quote.RecommendedPrice,
+                x.Quote.Consumables.Select(line => new PrintOrderConsumableDto(line.LegacyConsumableId, line.Name, line.Material, line.Color,
+                    x.Quote.UsesTrays
+                        ? line.FullTrayGrams * x.Quote.FullTrayCount + (x.Quote.PartialTrayPieces > 0 ? line.PartialTrayGrams : 0m)
+                        : line.Grams * x.Quote.Quantity)).ToList()))
             .ToListAsync(ct);
         return Ok(orders);
     }
@@ -53,7 +59,7 @@ public sealed class PrintOrdersController(AppDbContext db) : ControllerBase
         var now = DateTime.UtcNow;
         order.Status = Printing;
         order.StartedAtUtc = now;
-        order.EstimatedFinishedAtUtc = now.AddMinutes((double)Math.Max(order.Quote.PrintHours, 0) * 60d);
+        order.EstimatedFinishedAtUtc = now.AddMinutes((double)Math.Max(TotalPrintHours(order.Quote), 0) * 60d);
         order.Printer.Status = "En uso";
         await db.SaveChangesAsync(ct);
         return Ok(ToDto(order));
@@ -146,8 +152,11 @@ public sealed class PrintOrdersController(AppDbContext db) : ControllerBase
         x.Id, x.QuoteId, x.Quote.OrderCode, x.Quote.Customer, x.Quote.ProjectName, x.Quote.ProductName,
         x.PrinterId, x.Printer.Name, x.Printer.Status, x.Status,
         x.CreatedAtUtc, x.StartedAtUtc, x.EstimatedFinishedAtUtc, x.FinishedAtUtc, x.CoolingUntilUtc, x.CompletedAtUtc,
-        x.Quote.PrintHours, x.Quote.Quantity, x.Quote.RecommendedPrice,
-        x.Quote.Consumables.Select(line => new PrintOrderConsumableDto(line.LegacyConsumableId, line.Name, line.Material, line.Color, line.Grams * x.Quote.Quantity)).ToList());
+        TotalPrintHours(x.Quote), x.Quote.Quantity, x.Quote.RecommendedPrice,
+        x.Quote.Consumables.Select(line => new PrintOrderConsumableDto(line.LegacyConsumableId, line.Name, line.Material, line.Color,
+            x.Quote.UsesTrays
+                ? line.FullTrayGrams * x.Quote.FullTrayCount + (x.Quote.PartialTrayPieces > 0 ? line.PartialTrayGrams : 0m)
+                : line.Grams * x.Quote.Quantity)).ToList());
 
     private static void SyncLegacyQuantity(Consumable item)
     {
@@ -155,4 +164,8 @@ public sealed class PrintOrdersController(AppDbContext db) : ControllerBase
             ? int.MaxValue
             : (int)decimal.Floor(item.StockGrams / 1000m);
     }
+
+    private static decimal TotalPrintHours(Quote quote) => quote.UsesTrays
+        ? quote.FullTrayCount * quote.FullTrayPrintHours + (quote.PartialTrayPieces > 0 ? quote.PartialTrayPrintHours : 0m)
+        : quote.PrintHours * quote.Quantity;
 }

@@ -7,6 +7,8 @@ import { confirmDialog } from '../confirm'
 
 type BaseForm = { customer: string; customerPhone: string; projectName: string; address: string; latitude: number; longitude: number; printerId: number; hours: number; minutes: number; quantity: number; additionalManualCost: number; workExtraPercent: number; maintenancePercent: number; preparationPercent: number; laborPercent: number; wastePercent: number; overheadPercent: number; packagingCost: number; transportCost: number; profitMultiplier: number; notes: string }
 const emptyForm: BaseForm = { customer: '', customerPhone: '', projectName: '', address: '', latitude: -17.7833, longitude: -63.1821, printerId: 0, hours: 0, minutes: 0, quantity: 1, additionalManualCost: 0, workExtraPercent: 0, maintenancePercent: 0, preparationPercent: 0, laborPercent: 0, wastePercent: 0, overheadPercent: 0, packagingCost: 0, transportCost: 0, profitMultiplier: 3, notes: '' }
+type TrayForm = { enabled: boolean; totalTrays: number; piecesPerFullTray: number; allFull: boolean; partialTrayPieces: number; partialHours: number; partialMinutes: number }
+const emptyTrayForm: TrayForm = { enabled: false, totalTrays: 2, piecesPerFullTray: 10, allFull: true, partialTrayPieces: 5, partialHours: 0, partialMinutes: 0 }
 type AddressResult = { display_name: string; lat: string; lon: string }
 type RouteInfo = { kilometers: number; cost: number; durationMinutes: number }
 type OriginPoint = { latitude: number; longitude: number }
@@ -88,6 +90,8 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
   const [materialLines, setMaterialLines] = useState<MaterialUsage[]>([])
   const [selectedConsumable, setSelectedConsumable] = useState(0)
   const [grams, setGrams] = useState(0)
+  const [partialGrams, setPartialGrams] = useState(0)
+  const [tray, setTray] = useState<TrayForm>(emptyTrayForm)
   const [selectedMaterial, setSelectedMaterial] = useState(0)
   const [materialQuantity, setMaterialQuantity] = useState(1)
   const [calculation, setCalculation] = useState<QuoteCalculation>()
@@ -148,6 +152,21 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
   const selectedPrinter = useMemo(() => printers.find(x => x.id === form.printerId), [printers, form.printerId])
   const mapData = useMemo(() => mapTiles(form.latitude || defaultMapCenter.lat, form.longitude || defaultMapCenter.lng, 640, 260), [form.latitude, form.longitude])
   const wizardProgress = ((wizardStep + 1) / quoteWizardSteps.length) * 100
+  const fullTrayCount = tray.enabled ? Math.max(0, tray.totalTrays - (tray.allFull ? 0 : 1)) : 0
+  const quotedQuantity = tray.enabled
+    ? fullTrayCount * Math.max(1, tray.piecesPerFullTray) + (tray.allFull ? 0 : Math.max(0, tray.partialTrayPieces))
+    : form.quantity
+  const fullTrayHours = form.hours + form.minutes / 60
+  const partialTrayHours = tray.partialHours + tray.partialMinutes / 60
+  const totalPrintHours = tray.enabled
+    ? fullTrayCount * fullTrayHours + (tray.allFull ? 0 : partialTrayHours)
+    : fullTrayHours * form.quantity
+
+  function totalConsumableGrams(line: ConsumableUsage) {
+    return tray.enabled
+      ? line.grams * fullTrayCount + (tray.allFull ? 0 : line.partialTrayGrams ?? 0)
+      : line.grams * form.quantity
+  }
 
   function beginRevision() {
     if (saved) setLoadedFrom({ id: saved.id, orderCode: saved.orderCode })
@@ -155,12 +174,22 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
   }
   function invalidate() { setCalculation(undefined); setCustomPrice(0); beginRevision() }
   function update<K extends keyof BaseForm>(key: K, value: BaseForm[K]) { setForm(current => ({ ...current, [key]: value })); invalidate() }
+  function updateTray<K extends keyof TrayForm>(key: K, value: TrayForm[K]) { setTray(current => ({ ...current, [key]: value })); invalidate() }
+  function setTrayMode(enabled: boolean) {
+    const clearedConsumables = tray.enabled !== enabled && consumableLines.length > 0
+    setTray(current => ({ ...current, enabled }))
+    if (clearedConsumables) setConsumableLines([])
+    setPartialGrams(0)
+    invalidate()
+    if (clearedConsumables) setSuccess('Cambió el modo de producción. Vuelve a ingresar los gramos para evitar mezclar gramos por pieza con gramos por bandeja.')
+  }
   function updateLocation(latitude: number, longitude: number, address = form.address) { setForm(current => ({ ...current, latitude, longitude, address })); setRouteInfo(undefined); invalidate() }
   function addConsumable() {
     const item = consumableById.get(selectedConsumable)
-    if (!item || grams <= 0) { setError('Selecciona un consumible e indica gramos mayores que cero.'); return }
+    if (!item || grams <= 0) { setError(`Selecciona un consumible e indica los gramos ${tray.enabled ? 'de una bandeja llena' : 'por pieza'}.`); return }
+    if (tray.enabled && !tray.allFull && partialGrams <= 0) { setError('Indica los gramos que usará la bandeja parcial.'); return }
     if ((item.stockGrams ?? item.stockQuantity * 1000) <= 0) { setError(`No hay existencia de ${item.name} - ${item.material} - ${item.color}. Actualiza su inventario primero.`); return }
-    setConsumableLines(current => [...current, { consumableId: item.id, grams }]); setGrams(0); setError(''); invalidate()
+    setConsumableLines(current => [...current, { consumableId: item.id, grams, partialTrayGrams: tray.enabled && !tray.allFull ? partialGrams : undefined }]); setGrams(0); setPartialGrams(0); setError(''); invalidate()
   }
 
   function addMaterial() {
@@ -256,7 +285,14 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
   function request(): QuoteRequest {
     const locationNotes = form.address.trim() ? `Direccion: ${form.address.trim()}\nUbicacion: ${form.latitude.toFixed(6)}, ${form.longitude.toFixed(6)}\nMapa: https://www.openstreetmap.org/?mlat=${form.latitude.toFixed(6)}&mlon=${form.longitude.toFixed(6)}#map=17/${form.latitude.toFixed(6)}/${form.longitude.toFixed(6)}` : ''
     const quoteNotes = [locationNotes, form.notes].filter(Boolean).join('\n\n')
-    return { customer: form.customer, customerPhone: form.customerPhone, projectName: form.projectName, productName: selectedProduct, printerId: form.printerId, printHours: form.hours + form.minutes / 60, quantity: form.quantity, additionalManualCost: 0, profitMultiplier: Math.max(1, form.profitMultiplier), notes: quoteNotes, consumables: consumableLines, materials: materialLines, maintenancePercent: form.maintenancePercent, preparationPercent: form.preparationPercent, laborPercent: form.laborPercent, wastePercent: form.wastePercent, overheadPercent: form.overheadPercent, packagingCost: form.packagingCost, transportCost: form.transportCost }
+    const trayPlan = tray.enabled ? {
+      fullTrayCount,
+      piecesPerFullTray: tray.piecesPerFullTray,
+      fullTrayPrintHours: fullTrayHours,
+      partialTrayPieces: tray.allFull ? 0 : tray.partialTrayPieces,
+      partialTrayPrintHours: tray.allFull ? 0 : partialTrayHours,
+    } : undefined
+    return { customer: form.customer, customerPhone: form.customerPhone, projectName: form.projectName, productName: selectedProduct, printerId: form.printerId, printHours: fullTrayHours, quantity: quotedQuantity, additionalManualCost: 0, profitMultiplier: Math.max(1, form.profitMultiplier), notes: quoteNotes, consumables: consumableLines, materials: materialLines, maintenancePercent: form.maintenancePercent, preparationPercent: form.preparationPercent, laborPercent: form.laborPercent, wastePercent: form.wastePercent, overheadPercent: form.overheadPercent, packagingCost: form.packagingCost, transportCost: form.transportCost, trayPlan }
   }
   async function calculate() {
     setBusy(true); setError(''); setSuccess('')
@@ -320,16 +356,22 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
     setBusy(true); setError('')
     try {
       const source = await api.quote(id)
-      const totalMinutes = Math.round(source.printHours * 60)
+      const loadedFullHours = source.usesTrays ? source.fullTrayPrintHours : source.printHours
+      const totalMinutes = Math.round(loadedFullHours * 60)
+      const partialMinutes = Math.round((source.partialTrayPrintHours ?? 0) * 60)
+      const loadedTotalPrintHours = source.usesTrays
+        ? source.fullTrayCount * source.fullTrayPrintHours + (source.partialTrayPieces > 0 ? source.partialTrayPrintHours : 0)
+        : source.printHours * source.quantity
       const printer = printers.find(item => item.name === source.printerName)
       const loadedMultiplier = supportedMultiplier(source.profitMultiplier)
       const calculatedPrice = Number((source.subtotal * loadedMultiplier).toFixed(2))
       const loadedManualPrice = Math.abs(source.recommendedPrice - calculatedPrice) > 0.009 ? source.recommendedPrice : 0
       setForm({ customer: source.customer, customerPhone: source.customerPhone ?? '', projectName: source.projectName, address: '', latitude: defaultMapCenter.lat, longitude: defaultMapCenter.lng, printerId: printer?.id ?? printers[0]?.id ?? 0, hours: Math.floor(totalMinutes / 60), minutes: totalMinutes % 60, quantity: source.quantity, additionalManualCost: 0, workExtraPercent: 0, maintenancePercent: settings?.maintenancePercent ?? 6, preparationPercent: settings?.preparationPercent ?? 10, laborPercent: settings?.laborPercent ?? 20, wastePercent: settings?.wastePercent ?? 7, overheadPercent: settings?.overheadPercent ?? 5, packagingCost: settings?.packagingCost ?? 0, transportCost: 0, profitMultiplier: loadedMultiplier, notes: source.notes })
+      setTray({ enabled: source.usesTrays, totalTrays: source.usesTrays ? source.fullTrayCount + (source.partialTrayPieces > 0 ? 1 : 0) : 2, piecesPerFullTray: source.piecesPerFullTray || 10, allFull: source.partialTrayPieces <= 0, partialTrayPieces: source.partialTrayPieces || Math.max(1, Math.floor((source.piecesPerFullTray || 10) / 2)), partialHours: Math.floor(partialMinutes / 60), partialMinutes: partialMinutes % 60 })
       setSelectedProduct(source.productName ?? '')
-      setConsumableLines(source.consumables.filter(line => consumableById.has(line.legacyConsumableId)).map(line => ({ consumableId: line.legacyConsumableId, grams: line.grams })))
+      setConsumableLines(source.consumables.filter(line => consumableById.has(line.legacyConsumableId)).map(line => ({ consumableId: line.legacyConsumableId, grams: source.usesTrays ? line.fullTrayGrams : line.grams, partialTrayGrams: source.usesTrays && source.partialTrayPieces > 0 ? line.partialTrayGrams : undefined })))
       setMaterialLines(source.materials.filter(line => materialById.has(line.legacyMaterialId)).map(line => ({ materialId: line.legacyMaterialId, quantity: line.quantity })))
-      setCalculation({ totalWeight: source.totalWeight, materialCost: source.materialCost, energyConsumptionKwh: (printer?.powerWatts ?? 0) / 1000 * source.printHours * source.quantity, electricityCost: source.electricityCost, maintenanceCost: source.maintenanceCost, preparationCost: 0, laborCost: source.laborCost, wasteCost: 0, overheadCost: source.functionalSurcharge, packagingCost: 0, transportCost: 0, additionalCost: source.additionalCost, subtotal: source.subtotal, profitAmount: Number((calculatedPrice - source.subtotal).toFixed(2)), taxAmount: source.taxAmount, recommendedPrice: calculatedPrice, profitOptions: buildProfitOptions(source.subtotal) })
+      setCalculation({ totalWeight: source.totalWeight, materialCost: source.materialCost, energyConsumptionKwh: (printer?.powerWatts ?? 0) / 1000 * loadedTotalPrintHours, electricityCost: source.electricityCost, maintenanceCost: source.maintenanceCost, preparationCost: 0, laborCost: source.laborCost, wasteCost: 0, overheadCost: source.functionalSurcharge, packagingCost: 0, transportCost: 0, additionalCost: source.additionalCost, subtotal: source.subtotal, profitAmount: Number((calculatedPrice - source.subtotal).toFixed(2)), taxAmount: source.taxAmount, recommendedPrice: calculatedPrice, profitOptions: buildProfitOptions(source.subtotal) })
       setCustomPrice(loadedManualPrice); setSaved(undefined); setLoadedFrom({ id: source.id, orderCode: source.orderCode }); setSold(false); setSearchOpen(false)
       setWizardStep(0)
       setSuccess(`Datos de ${source.orderCode} cargados como una nueva cotizacion. Puedes modificarlos antes de guardar.`)
@@ -339,7 +381,7 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
 
   function clear() {
     setForm({ ...emptyForm, printerId: printers[0]?.id ?? 0, profitMultiplier: supportedMultiplier(settings?.defaultProfitMultiplier), maintenancePercent: settings?.maintenancePercent ?? 6, preparationPercent: settings?.preparationPercent ?? 10, laborPercent: settings?.laborPercent ?? 20, wastePercent: settings?.wastePercent ?? 7, overheadPercent: settings?.overheadPercent ?? 5, packagingCost: settings?.packagingCost ?? 0, transportCost: 0 })
-    setConsumableLines([]); setMaterialLines([]); setCalculation(undefined); setSaved(undefined); setLoadedFrom(undefined); setSold(false); setSelectedProduct(''); setCustomPrice(0); setError(''); setSuccess('')
+    setTray(emptyTrayForm); setPartialGrams(0); setConsumableLines([]); setMaterialLines([]); setCalculation(undefined); setSaved(undefined); setLoadedFrom(undefined); setSold(false); setSelectedProduct(''); setCustomPrice(0); setError(''); setSuccess('')
     setWizardStep(0)
   }
 
@@ -377,10 +419,30 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
             <label>Pieza o proyecto<input value={form.projectName} onChange={e => update('projectName', e.target.value)} placeholder="Ej. Soporte personalizado" /></label>
             <label>Producto a la venta<select value={selectedProduct} onChange={e => { setSelectedProduct(e.target.value); invalidate() }}><option value="">Producto personalizado</option>{products.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label>
             <label className="span-2">Impresora<select value={form.printerId} onChange={e => update('printerId', Number(e.target.value))}>{printers.map(x => <option key={x.id} value={x.id}>{x.name} - {x.status} - {x.buildX}x{x.buildY}x{x.buildZ} mm - {x.colorCount ?? 1} color{(x.colorCount ?? 1) === 1 ? '' : 'es'}</option>)}</select></label>
-            <label>Horas<input type="number" min="0" step="1" value={form.hours} onChange={e => update('hours', Number(e.target.value))} /></label>
-            <label>Minutos<input type="number" min="0" max="59" step="1" value={form.minutes} onChange={e => update('minutes', Number(e.target.value))} /></label>
-            <label>Cantidad de piezas<input type="number" min="1" step="1" value={form.quantity} onChange={e => update('quantity', Number(e.target.value))} /></label>
+            <label className="span-2 tray-mode-toggle"><input type="checkbox" checked={tray.enabled} onChange={e => setTrayMode(e.target.checked)} /><span><strong>¿Se imprimirán varias bandejas?</strong><small>Actívalo cuando la producción se reparta en dos o más camas de impresión.</small></span></label>
+            {!tray.enabled && <>
+              <label>Horas por pieza<input type="number" min="0" step="1" value={form.hours} onChange={e => update('hours', Number(e.target.value))} /></label>
+              <label>Minutos por pieza<input type="number" min="0" max="59" step="1" value={form.minutes} onChange={e => update('minutes', Number(e.target.value))} /></label>
+              <label>Cantidad de piezas<input type="number" min="1" step="1" value={form.quantity} onChange={e => update('quantity', Number(e.target.value))} /></label>
+            </>}
           </div>
+          {tray.enabled && <div className="tray-planner">
+            <div className="tray-planner-heading"><div><p className="eyebrow">PLAN DE BANDEJAS</p><h3>Una bandeja base y sus repeticiones</h3></div><strong>{quotedQuantity} piezas</strong></div>
+            <div className="form-grid three">
+              <label>Total de bandejas<input type="number" min="2" step="1" value={tray.totalTrays} onChange={e => updateTray('totalTrays', Math.max(2, Number(e.target.value)))} /></label>
+              <label>Capacidad por bandeja<input type="number" min="1" step="1" value={tray.piecesPerFullTray} onChange={e => updateTray('piecesPerFullTray', Math.max(1, Number(e.target.value)))} /></label>
+              <label>Piezas totales<input readOnly value={quotedQuantity} /></label>
+              <label>Horas de una bandeja llena<input type="number" min="0" step="1" value={form.hours} onChange={e => update('hours', Number(e.target.value))} /></label>
+              <label>Minutos de una bandeja llena<input type="number" min="0" max="59" step="1" value={form.minutes} onChange={e => update('minutes', Number(e.target.value))} /></label>
+              <label className="tray-all-full"><input type="checkbox" checked={tray.allFull} onChange={e => updateTray('allFull', e.target.checked)} />Todas las bandejas estarán llenas</label>
+              {!tray.allFull && <>
+                <label>Piezas en la última bandeja<input type="number" min="1" max={Math.max(1, tray.piecesPerFullTray - 1)} step="1" value={tray.partialTrayPieces} onChange={e => updateTray('partialTrayPieces', Number(e.target.value))} /></label>
+                <label>Horas de la bandeja parcial<input type="number" min="0" step="1" value={tray.partialHours} onChange={e => updateTray('partialHours', Number(e.target.value))} /></label>
+                <label>Minutos de la bandeja parcial<input type="number" min="0" max="59" step="1" value={tray.partialMinutes} onChange={e => updateTray('partialMinutes', Number(e.target.value))} /></label>
+              </>}
+            </div>
+            <div className="tray-plan-summary"><strong>{fullTrayCount} bandeja{fullTrayCount === 1 ? '' : 's'} llena{fullTrayCount === 1 ? '' : 's'} × {tray.piecesPerFullTray} piezas</strong>{!tray.allFull && <span>+ 1 bandeja parcial × {tray.partialTrayPieces} piezas</span>}<small>Tiempo total estimado: {number(totalPrintHours)} horas en {tray.totalTrays} corridas.</small></div>
+          </div>}
           <div className="location-picker">
             <div className="location-header"><div><p className="eyebrow">ENTREGA</p><h3>Direccion y ubicacion</h3></div><span>{form.latitude.toFixed(5)}, {form.longitude.toFixed(5)}</span></div>
             <div className="inline-form location-search">
@@ -405,12 +467,13 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
           <div className="section-title"><div><span className="step">02</span><h2>Filamentos y resinas</h2></div></div>
           <div className="inline-form consumable-picker">
             <label>Consumible<select value={selectedConsumable} onChange={e => setSelectedConsumable(Number(e.target.value))}>{consumables.map(x => <option key={x.id} value={x.id}>{x.name} - {x.material} - {x.color} - {weight(x.stockGrams ?? x.stockQuantity * 1000)} disp.</option>)}</select></label>
-            <label>Gramos<input list="common-grams" type="number" min="0.01" step="0.01" value={grams} onChange={e => setGrams(Number(e.target.value))} /></label><datalist id="common-grams"><option value="50" /><option value="100" /><option value="150" /><option value="200" /><option value="250" /><option value="300" /><option value="500" /><option value="750" /><option value="1000" /></datalist>
+            <label>{tray.enabled ? 'Gramos de una bandeja llena' : 'Gramos por pieza'}<input list="common-grams" type="number" min="0.01" step="0.01" value={grams} onChange={e => setGrams(Number(e.target.value))} /></label><datalist id="common-grams"><option value="50" /><option value="100" /><option value="150" /><option value="200" /><option value="250" /><option value="300" /><option value="500" /><option value="750" /><option value="1000" /></datalist>
+            {tray.enabled && !tray.allFull && <label>Gramos de la bandeja parcial<input type="number" min="0.01" step="0.01" value={partialGrams} onChange={e => setPartialGrams(Number(e.target.value))} /></label>}
             <button type="button" onClick={addConsumable}><Plus size={17} />Agregar</button>
           </div>
           {consumableLines.length === 0 ? <Empty>Agrega al menos un filamento o resina.</Empty> : <div className="line-list">{consumableLines.map((line, index) => {
             const item = consumableById.get(line.consumableId)
-            return <div className="line-item" key={`${line.consumableId}-${index}`}><span className="color-dot" style={{ background: item?.color.toLowerCase() }} /><div><strong>{item?.name} - {item?.material}</strong><small>{item?.category} - {item?.color}</small></div><b>{number(line.grams)} g</b><button className="icon danger" aria-label="Quitar" onClick={() => { setConsumableLines(current => current.filter((_, i) => i !== index)); invalidate() }}><Trash2 size={16} /></button></div>
+            return <div className="line-item" key={`${line.consumableId}-${index}`}><span className="color-dot" style={{ background: item?.color.toLowerCase() }} /><div><strong>{item?.name} - {item?.material}</strong><small>{tray.enabled ? `${number(line.grams)} g por bandeja llena${tray.allFull ? '' : ` · ${number(line.partialTrayGrams ?? 0)} g parcial`}` : `${item?.category} - ${item?.color}`}</small>{tray.enabled && !tray.allFull && <label className="tray-line-input">Gramos de la bandeja parcial<input type="number" min="0.01" step="0.01" value={line.partialTrayGrams ?? 0} onChange={e => { const value = Number(e.target.value); setConsumableLines(current => current.map((entry, lineIndex) => lineIndex === index ? { ...entry, partialTrayGrams: value } : entry)); invalidate() }} /></label>}</div><b>{number(totalConsumableGrams(line))} g total</b><button className="icon danger" aria-label="Quitar" onClick={() => { setConsumableLines(current => current.filter((_, i) => i !== index)); invalidate() }}><Trash2 size={16} /></button></div>
           })}</div>}
         </section>}
 
@@ -450,8 +513,8 @@ export function QuotePage({ canWrite }: { canWrite: boolean }) {
         <p className="eyebrow">RESULTADO</p><h2>Precio recomendado</h2>
         {!calculation ? <div className="summary-placeholder"><Calculator size={34} /><p>Completa los datos y calcula para ver el precio final.</p></div> : <>
           <div className="price-hero"><small>Total sugerido</small><strong>{money(customPrice > 0 ? customPrice : calculation.recommendedPrice, settings?.currencySymbol)}</strong><span>Ganancia aplicada: +{Math.round(((form.profitMultiplier || 3) - 1) * 100)}% (x{form.profitMultiplier || 3})</span><label>Editar precio final<input type="number" min="0.01" step="0.01" value={customPrice || calculation.recommendedPrice} onChange={e => setManualPrice(Number(e.target.value))} /></label>{customPrice > 0 && <button type="button" className="ghost reset-calculated-price" onClick={resetManualPrice}><RotateCcw size={15} />Eliminar precio manual y volver al cálculo</button>}</div>
-          <div className="calculation-table-wrap"><table className="calculation-table"><thead><tr><th>Material</th><th>Gramos</th><th>Costo/g</th><th>Costo</th></tr></thead><tbody>{consumableLines.map((line, index) => { const item = consumableById.get(line.consumableId); const costPerGram = item ? (item.category.toLowerCase() === 'resina' ? item.pricePerUnit / Math.max(item.density, 0.0001) / 1000 : item.pricePerUnit / 1000) : 0; return <tr key={`${line.consumableId}-calculation-${index}`}><td>{item ? `${item.name} - ${item.color}` : `Material ${index + 1}`}</td><td>{number(line.grams * form.quantity)} g</td><td>{money(costPerGram, settings?.currencySymbol)}</td><td>{money(costPerGram * line.grams * form.quantity, settings?.currencySymbol)}</td></tr> })}</tbody></table></div>
-          <dl className="breakdown"><div><dt>Tiempo de impresión</dt><dd>{number(form.hours + form.minutes / 60)} hrs</dd></div><div><dt>Potencia de impresora</dt><dd>{number(selectedPrinter?.powerWatts ?? 0)} W</dd></div><div><dt>Consumo de energía</dt><dd>{number(calculation.energyConsumptionKwh)} kWh</dd></div><div><dt>Costo de energía por kWh</dt><dd>{money(settings?.electricityPerKwh ?? 0, settings?.currencySymbol)}</dd></div><div><dt>Costo material</dt><dd>{money(calculation.materialCost, settings?.currencySymbol)}</dd></div><div><dt>Costo energía</dt><dd>{money(calculation.electricityCost, settings?.currencySymbol)}</dd></div><div><dt>Mantenimiento</dt><dd>{money(calculation.maintenanceCost, settings?.currencySymbol)}</dd></div>{calculation.additionalCost > 0 && <div><dt>Materiales y costos adicionales</dt><dd>{money(calculation.additionalCost, settings?.currencySymbol)}</dd></div>}<div className="subtotal"><dt>Costo total</dt><dd>{money(calculation.subtotal, settings?.currencySymbol)}</dd></div></dl>
+          <div className="calculation-table-wrap"><table className="calculation-table"><thead><tr><th>Material</th><th>Gramos</th><th>Costo/g</th><th>Costo</th></tr></thead><tbody>{consumableLines.map((line, index) => { const item = consumableById.get(line.consumableId); const costPerGram = item ? (item.category.toLowerCase() === 'resina' ? item.pricePerUnit / Math.max(item.density, 0.0001) / 1000 : item.pricePerUnit / 1000) : 0; const totalGrams = totalConsumableGrams(line); return <tr key={`${line.consumableId}-calculation-${index}`}><td>{item ? `${item.name} - ${item.color}` : `Material ${index + 1}`}</td><td>{number(totalGrams)} g</td><td>{money(costPerGram, settings?.currencySymbol)}</td><td>{money(costPerGram * totalGrams, settings?.currencySymbol)}</td></tr> })}</tbody></table></div>
+          <dl className="breakdown">{tray.enabled && <div><dt>Plan de bandejas</dt><dd>{fullTrayCount} llenas{tray.allFull ? '' : ' + 1 parcial'} · {quotedQuantity} piezas</dd></div>}<div><dt>Tiempo total de impresión</dt><dd>{number(totalPrintHours)} hrs</dd></div><div><dt>Potencia de impresora</dt><dd>{number(selectedPrinter?.powerWatts ?? 0)} W</dd></div><div><dt>Consumo de energía</dt><dd>{number(calculation.energyConsumptionKwh)} kWh</dd></div><div><dt>Costo de energía por kWh</dt><dd>{money(settings?.electricityPerKwh ?? 0, settings?.currencySymbol)}</dd></div><div><dt>Costo material</dt><dd>{money(calculation.materialCost, settings?.currencySymbol)}</dd></div><div><dt>Costo energía</dt><dd>{money(calculation.electricityCost, settings?.currencySymbol)}</dd></div><div><dt>Mantenimiento</dt><dd>{money(calculation.maintenanceCost, settings?.currencySymbol)}</dd></div>{calculation.additionalCost > 0 && <div><dt>Materiales y costos adicionales</dt><dd>{money(calculation.additionalCost, settings?.currencySymbol)}</dd></div>}<div className="subtotal"><dt>Costo total</dt><dd>{money(calculation.subtotal, settings?.currencySymbol)}</dd></div></dl>
           <div className="profit-options" aria-label="Opciones de ganancia">{calculation.profitOptions.map(option => <button type="button" className={form.profitMultiplier === option.multiplier ? 'active' : 'ghost'} key={option.percentage} onClick={() => selectProfitOption(option.multiplier, option.price)}><span>+{option.percentage}%</span><strong>{money(option.price, settings?.currencySymbol)}</strong><small>Ganancia: {money(option.profit, settings?.currencySymbol)}</small></button>)}</div>
         </>}
         {saved && <div className="saved-ticket"><CheckCircle2 size={19} /><div><small>Codigo guardado</small><strong>{saved.orderCode}</strong></div><StatusSale sold={sold} /><button className="icon ghost" title="Descargar comprobante PDF" onClick={() => api.downloadVoucher(saved.id).catch(reason => setError((reason as Error).message))}><Download size={16} /></button></div>}

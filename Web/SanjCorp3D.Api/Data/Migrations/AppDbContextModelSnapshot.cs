@@ -766,6 +766,13 @@ namespace SanjCorp3D.Api.Data.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<int>("FullTrayCount")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("FullTrayPrintHours")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<decimal>("LaborCost")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
@@ -793,6 +800,16 @@ namespace SanjCorp3D.Api.Data.Migrations
                     b.Property<decimal>("PrintHours")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("PartialTrayPieces")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("PartialTrayPrintHours")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("PiecesPerFullTray")
+                        .HasColumnType("integer");
 
                     b.Property<long?>("PrinterId")
                         .HasColumnType("bigint");
@@ -843,6 +860,9 @@ namespace SanjCorp3D.Api.Data.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<bool>("UsesTrays")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAtUtc");
@@ -879,6 +899,10 @@ namespace SanjCorp3D.Api.Data.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal>("FullTrayGrams")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<long>("LegacyConsumableId")
                         .HasColumnType("bigint");
 
@@ -893,6 +917,10 @@ namespace SanjCorp3D.Api.Data.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<decimal>("PartialTrayGrams")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
                     b.Property<decimal>("PricePerUnit")
                         .HasPrecision(18, 4)

@@ -9,8 +9,11 @@ public sealed record BusinessSettingsDto(
     decimal RoundTo, int DecimalPlaces,
     string Address, string Phone, string Email);
 
-public sealed record ConsumableUsageRequest(long ConsumableId, decimal Grams);
+public sealed record ConsumableUsageRequest(long ConsumableId, decimal Grams, decimal? PartialTrayGrams = null);
 public sealed record MaterialUsageRequest(long MaterialId, decimal Quantity);
+public sealed record TrayPlanRequest(
+    int FullTrayCount, int PiecesPerFullTray, decimal FullTrayPrintHours,
+    int PartialTrayPieces = 0, decimal PartialTrayPrintHours = 0m);
 
 public sealed record InventoryAlertDto(
     long Id, string Name, string Category, string Material, string Color,
@@ -22,7 +25,8 @@ public sealed record QuoteRequest(
     string Notes, IReadOnlyList<ConsumableUsageRequest> Consumables,
     IReadOnlyList<MaterialUsageRequest> Materials, string? CustomerPhone = null, string? ProductName = null,
     decimal? MaintenancePercent = null, decimal? PreparationPercent = null, decimal? LaborPercent = null,
-    decimal? WastePercent = null, decimal? OverheadPercent = null, decimal? PackagingCost = null, decimal? TransportCost = null);
+    decimal? WastePercent = null, decimal? OverheadPercent = null, decimal? PackagingCost = null, decimal? TransportCost = null,
+    TrayPlanRequest? TrayPlan = null);
 
 public sealed record QuoteCalculationDto(
     decimal TotalWeight, decimal MaterialCost, decimal EnergyConsumptionKwh, decimal ElectricityCost,

@@ -140,6 +140,12 @@ public sealed class Quote : ITenantEntity
     public required string PrinterName { get; set; }
     public decimal PrintHours { get; set; }
     public int Quantity { get; set; }
+    public bool UsesTrays { get; set; }
+    public int FullTrayCount { get; set; }
+    public int PiecesPerFullTray { get; set; }
+    public decimal FullTrayPrintHours { get; set; }
+    public int PartialTrayPieces { get; set; }
+    public decimal PartialTrayPrintHours { get; set; }
     public decimal AdditionalManualCost { get; set; }
     public decimal ProfitMultiplier { get; set; }
     public string Notes { get; set; } = string.Empty;
@@ -173,6 +179,8 @@ public sealed class QuoteConsumable : ITenantEntity
     public required string Material { get; set; }
     public required string Color { get; set; }
     public decimal Grams { get; set; }
+    public decimal FullTrayGrams { get; set; }
+    public decimal PartialTrayGrams { get; set; }
     public decimal PricePerUnit { get; set; }
     public decimal Density { get; set; }
     public decimal LineCost { get; set; }
