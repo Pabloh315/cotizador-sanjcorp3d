@@ -178,25 +178,39 @@ function InventoryAlerts({ onOpen }: { onOpen: () => void }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const menuRef = useRef<HTMLDivElement>(null)
+  const mountedRef = useRef(true)
+  const requestRef = useRef(0)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (showLoading = true) => {
+    const requestId = ++requestRef.current
+    if (showLoading) setLoading(true)
     try {
-      setAlerts(await api.alerts())
+      const next = await api.alerts()
+      if (!mountedRef.current || requestId !== requestRef.current) return
+      setAlerts(next)
       setError('')
     } catch {
+      if (!mountedRef.current || requestId !== requestRef.current) return
       setError('No se pudieron actualizar las alarmas de inventario.')
     } finally {
-      setLoading(false)
+      if (mountedRef.current && requestId === requestRef.current) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    load()
-    const interval = window.setInterval(load, 30_000)
-    const listener = () => { void load() }
+    mountedRef.current = true
+    void load(true)
+    const interval = window.setInterval(() => void load(false), 30_000)
+    const listener = () => { void load(false) }
+    const refreshVisible = () => { if (document.visibilityState === 'visible') void load(false) }
     window.addEventListener('inventory-changed', listener)
-    return () => { window.clearInterval(interval); window.removeEventListener('inventory-changed', listener) }
+    document.addEventListener('visibilitychange', refreshVisible)
+    return () => {
+      mountedRef.current = false
+      window.clearInterval(interval)
+      window.removeEventListener('inventory-changed', listener)
+      document.removeEventListener('visibilitychange', refreshVisible)
+    }
   }, [load])
 
   useEffect(() => {
@@ -209,7 +223,7 @@ function InventoryAlerts({ onOpen }: { onOpen: () => void }) {
   }, [open])
 
   return <div className="alerts-menu" ref={menuRef}>
-    <button className={`icon ghost alerts-button ${alerts.length > 0 ? 'has-alerts' : ''}`} aria-label={`Alarmas de inventario${alerts.length ? `: ${alerts.length}` : ''}`} aria-controls="inventory-alerts-popover" aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next) void load() }}><Bell size={18} />{alerts.length > 0 && <span className="notification-badge">{alerts.length > 99 ? '99+' : alerts.length}</span>}</button>
+    <button className={`icon ghost alerts-button ${alerts.length > 0 ? 'has-alerts' : ''}`} aria-label={`Alarmas de inventario${alerts.length ? `: ${alerts.length}` : ''}`} aria-controls="inventory-alerts-popover" aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next) void load(true) }}><Bell size={18} />{alerts.length > 0 && <span className="notification-badge" aria-live="polite">{alerts.length > 99 ? '99+' : alerts.length}</span>}</button>
     {open && <div id="inventory-alerts-popover" className="alerts-popover" role="region" aria-label="Alarmas de inventario"><div className="alerts-popover-header"><div><p className="eyebrow">INVENTARIO</p><h3>Alarmas</h3></div><div className="alerts-popover-actions"><button className="icon ghost" aria-label="Actualizar alarmas" title="Actualizar" disabled={loading} onClick={() => void load()}><RefreshCw size={15} className={loading ? 'spin' : ''} /></button><button className="icon ghost" aria-label="Cerrar alarmas" onClick={() => setOpen(false)}><X size={16} /></button></div></div>{error ? <div className="alerts-error" role="alert"><AlertTriangle size={16} /><span>{error}</span><button type="button" className="small ghost" onClick={() => void load()}>Reintentar</button></div> : loading && alerts.length === 0 ? <p className="alerts-empty"><LoaderCircle className="spin" size={15} />Actualizando alarmas…</p> : alerts.length === 0 ? <p className="alerts-empty">No hay consumibles bajo el umbral.</p> : <div className="alerts-list">{alerts.map(alert => <button key={alert.id} className={`inventory-alert ${alert.severity}`} onClick={() => { setOpen(false); onOpen() }}><AlertTriangle size={17} /><span><strong>{alert.severity === 'out' ? 'Agotado' : 'Stock bajo'}</strong><small>{alert.message}</small></span></button>)}</div>}</div>}
   </div>
 }

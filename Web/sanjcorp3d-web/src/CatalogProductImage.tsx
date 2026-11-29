@@ -23,7 +23,7 @@ export function CatalogProductImage({ kind, brand, model = '', material = '', co
   const catalogColor = colorsFor(displayBrand).find(item => item.name.toLowerCase() === colorName.trim().toLowerCase())?.hex
   const productColor = colorHex || catalogColor || '#7d8285'
   const candidatePhoto = kind === 'printer' && photoPrinterBrands.has(displayBrand.trim().toLowerCase())
-    ? verifiedProductPhoto('printer', displayBrand, displayModel)
+    ? verifiedProductPhoto(displayBrand, displayModel)
     : undefined
   const [photoFailed, setPhotoFailed] = useState(false)
   useEffect(() => setPhotoFailed(false), [candidatePhoto])
