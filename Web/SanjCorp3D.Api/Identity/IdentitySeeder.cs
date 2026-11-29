@@ -10,6 +10,9 @@ public static class IdentitySeeder
 {
     private const string OldSupremeUsername = "richi_sanj_flo";
     private const string SeedPasswordPrefix = "SeedUsers";
+    private const string RecoveryLoginProvider = "SanjCorp3D.Recovery";
+    private const string SupremeRecoveryTokenName = "SupremeAccessVersion";
+    private const string SupremeRecoveryVersion = "2026-11-28-v1";
 
     private static readonly SeedUserTemplate[] SeedUserTemplates =
     [
@@ -60,8 +63,38 @@ public static class IdentitySeeder
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         await RenameLegacySupremeUser(users);
         foreach (var seed in BuildSeeds(configuration, environment.IsDevelopment()))
+        {
             await UpsertUser(users, technology.Id, seed);
+            if (seed.IsSupreme) await RestoreSupremeAccessOnce(users, seed);
+        }
         await AssignExistingUsersToTechnology(users, technology.Id);
+    }
+
+    private static async Task RestoreSupremeAccessOnce(UserManager<ApplicationUser> users, SeedUser seed)
+    {
+        var user = await users.FindByNameAsync(seed.Username)
+            ?? throw new InvalidOperationException("No se pudo localizar la cuenta del administrador supremo.");
+        var appliedVersion = await users.GetAuthenticationTokenAsync(user, RecoveryLoginProvider, SupremeRecoveryTokenName);
+        if (string.Equals(appliedVersion, SupremeRecoveryVersion, StringComparison.Ordinal)) return;
+        if (string.IsNullOrWhiteSpace(seed.Password))
+            throw new InvalidOperationException("Falta la contraseña segura configurada para recuperar el administrador supremo.");
+
+        var resetToken = await users.GeneratePasswordResetTokenAsync(user);
+        EnsureSucceeded(await users.ResetPasswordAsync(user, resetToken, seed.Password), "restablecer la contraseña del administrador supremo");
+        EnsureSucceeded(await users.ResetAccessFailedCountAsync(user), "reiniciar los intentos fallidos del administrador supremo");
+        EnsureSucceeded(await users.SetLockoutEndDateAsync(user, null), "quitar el bloqueo del administrador supremo");
+        EnsureSucceeded(await users.SetTwoFactorEnabledAsync(user, false), "desactivar el segundo factor anterior");
+        EnsureSucceeded(await users.ResetAuthenticatorKeyAsync(user), "reiniciar la clave del segundo factor");
+        EnsureSucceeded(await users.UpdateSecurityStampAsync(user), "cerrar las sesiones anteriores");
+        EnsureSucceeded(
+            await users.SetAuthenticationTokenAsync(user, RecoveryLoginProvider, SupremeRecoveryTokenName, SupremeRecoveryVersion),
+            "registrar la recuperación del administrador supremo");
+    }
+
+    private static void EnsureSucceeded(IdentityResult result, string operation)
+    {
+        if (result.Succeeded) return;
+        throw new InvalidOperationException($"No se pudo {operation}: {string.Join("; ", result.Errors.Select(error => error.Description))}");
     }
 
     private static IEnumerable<SeedUser> BuildSeeds(IConfiguration configuration, bool isDevelopment)
